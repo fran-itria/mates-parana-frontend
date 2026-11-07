@@ -172,21 +172,22 @@ if (calcShippingBtn) {
 
 // Precio unitario según el medio de pago, sumando el grabado si corresponde
 // (con tarjeta el grabado también lleva el 15%, igual que en la ficha)
-/*function getItemUnitPrice(item, useCardPrice = false) {
+function getItemUnitPrice(item, useCardPrice = false) {
   const engraving = item.engravingPrice || 0;
   if (useCardPrice) return item.cardPrice + Math.round(engraving * 1.15);
   return (item.discountedPrice || item.price) + engraving;
 }
 
-
 /*==========================================================================================*/
 
-// Precio unitario para cualquier medio de pago
+/* Precio unitario para cualquier medio de pago
 function getItemUnitPrice(item) {
   const engraving = item.engravingPrice || 0;
 
   return (item.discountedPrice || item.price) + engraving;
 }
+
+
 
 function getSubtotal() {
   let subtotal = 0;
@@ -200,7 +201,7 @@ function getSubtotal() {
 
 /*==========================================================================================*/
 
-/* Subtotal de productos según el medio de pago elegido (el envío no lleva el 15%)
+// Subtotal de productos según el medio de pago elegido (el envío no lleva el 15%)
 function getSubtotal() {
   let subtotal = 0;
 
@@ -210,7 +211,6 @@ function getSubtotal() {
 
   return subtotal;
 }
-
 
 /*==========================================================================================*/
 
@@ -277,7 +277,7 @@ function updateSummary(subtotal) {
     const cardTextElement = document.createElement("p");
     cardTextElement.id = "card-text-element";
     cardTextElement.textContent =
-      "Abonando con tarjeta el pago se realiza en 3 cuotas sin interés";
+      "Abonando con tarjeta el pago se realiza en 3 cuotas";
     const strongText = document.createElement("strong");
     strongText.id = "card-text-element-2";
     strongText.textContent = `3 cuotas de $${(total / 3).toLocaleString(
