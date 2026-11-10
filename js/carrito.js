@@ -1,3 +1,4 @@
+import { mostrarAlertaStock } from "./stockAlert.js";
 document.addEventListener("DOMContentLoaded", () => {
   const API_BASE = "https://matesparana-backend-production.up.railway.app";
 
@@ -62,11 +63,23 @@ document.addEventListener("DOMContentLoaded", () => {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: cartId }),
-    }).catch((err) => {
-    });
+    }).catch((err) => {});
   }
 
   let cart = JSON.parse(localStorage.getItem("cart")) || [];
+
+  //agregado para que el carrito no permita agregar si no hay stock del producto:
+
+  function obtenerStockTotal(stock) {
+    if (!Array.isArray(stock)) return 0;
+
+    return stock.reduce((total, sucursal) => {
+      return total + (Number(sucursal.quantity) || 0);
+    }, 0);
+  }
+
+  //==========================================================================
+
   let shipping = JSON.parse(localStorage.getItem("shipping"));
 
   if (cartButton && cartPanel && cartOverlay) {
@@ -129,25 +142,29 @@ document.addEventListener("DOMContentLoaded", () => {
             <img src="${item.image}" loading="lazy" />
             <div class="cart-item-info">
               <strong>${item.name}</strong>
-    ${item.varity
-          ? `<small>${item.varity.type || ""} ${item.varity.color || ""}</small>`
-          : ""
-        }
+    ${
+      item.varity
+        ? `<small>${item.varity.type || ""} ${item.varity.color || ""}</small>`
+        : ""
+    }
     ${(item.promotionData?.defaultSelected || [])
-          .filter((d) => d.select)
-          .map(
-            (d) =>
-              `<small>${d.productName || ""}: ${d.select.type || ""} ${d.select.color || ""
-              }</small>`
-          )
-          .join("")}
-    ${item.engraved
-          ? `<small>Con grabado${item.engravingPrice
-            ? ` (+$${item.engravingPrice.toLocaleString("es-AR")})`
-            : ""
+      .filter((d) => d.select)
+      .map(
+        (d) =>
+          `<small>${d.productName || ""}: ${d.select.type || ""} ${
+            d.select.color || ""
           }</small>`
-          : ""
-        }
+      )
+      .join("")}
+    ${
+      item.engraved
+        ? `<small>Con grabado${
+            item.engravingPrice
+              ? ` (+$${item.engravingPrice.toLocaleString("es-AR")})`
+              : ""
+          }</small>`
+        : ""
+    }
               <p>$${unitPrice.toLocaleString("es-AR")}</p>
 
               <div class="qty-controls">
@@ -156,8 +173,9 @@ document.addEventListener("DOMContentLoaded", () => {
                 <button onclick="changeQty('${item.cartKey}', 1)">+</button>
               </div>
 
-              <span class="delete-item" onclick="removeItem('${item.cartKey
-        }')">Borrar</span>
+              <span class="delete-item" onclick="removeItem('${
+                item.cartKey
+              }')">Borrar</span>
             </div>
           </div>
         `;
@@ -174,25 +192,55 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   window._addToCartInternal = async function (product) {
-    await ensureBackendCart();
+    const cantidadSolicitada = Number(product.qty) || 1;
 
-    // Los combos personalizados se diferencian por la variedad elegida
-    // de cada uno de sus productos
+    // Verificar que el producto tenga información de stock
+    if (!Array.isArray(product.stock)) {
+      alert(
+        "No pudimos verificar el stock de este producto. Actualizá la página e intentá nuevamente."
+      );
+      return;
+    }
+
+    const stockDisponible = obtenerStockTotal(product.stock);
+
+    if (stockDisponible <= 0) {
+      mostrarAlertaStock("Este producto no tiene stock disponible.");
+      return;
+    }
+
+    // Identificar el producto y su variedad
     const promotionKey = (product.promotionData?.defaultSelected || [])
       .map(
-        (d) =>
-          `${d.productId}:${d.select?.type || ""}:${d.select?.color || ""}`
+        (d) => `${d.productId}:${d.select?.type || ""}:${d.select?.color || ""}`
       )
       .join("|");
 
-    const cartKey = `${product.id}-${product.varity?.type || ""}-${product.varity?.color || ""
-      }${promotionKey ? `-${promotionKey}` : ""}${product.engraved ? "-grabado" : ""}`;
+    const cartKey = `${product.id}-${product.varity?.type || ""}-${
+      product.varity?.color || ""
+    }${promotionKey ? `-${promotionKey}` : ""}${
+      product.engraved ? "-grabado" : ""
+    }`;
 
     const existing = cart.find((p) => p.cartKey === cartKey);
 
+    // Si el producto ya existe en el carrito
     if (existing) {
-      existing.qty += product.qty || 1;
+      if (existing.qty + cantidadSolicitada > stockDisponible) {
+        alert(
+          `Solo hay ${stockDisponible} unidades disponibles. Ya tenés ${existing.qty} en el carrito.`
+        );
+        return;
+      }
+
+      existing.qty += cantidadSolicitada;
+      existing.stock = product.stock;
     } else {
+      if (cantidadSolicitada > stockDisponible) {
+        alert(`Solo hay ${stockDisponible} unidades disponibles.`);
+        return;
+      }
+
       cart.push({
         cartKey,
         id: product.id,
@@ -202,25 +250,29 @@ document.addEventListener("DOMContentLoaded", () => {
         cardPrice: product.cardPrice,
         image: product.image,
         varity: product.varity || null,
+        stock: product.stock,
         engraved: product.engraved || false,
         engravingPrice: product.engravingPrice || 0,
-        qty: product.qty || 1,
+        qty: cantidadSolicitada,
         promotion: product.promotion || false,
         promotionData: product.promotionData || null,
       });
     }
+
+    await ensureBackendCart();
 
     touchBackendCart();
     saveCart();
 
     window.MPTrack?.addToCart(
       cart.find((p) => p.cartKey === cartKey),
-      product.qty || 1
+      cantidadSolicitada
     );
 
     cartPanel.classList.add("active");
     cartOverlay.classList.add("active");
   };
+
   window.addToCart = function (product) {
     // si el carrito todavía no está listo, esperar
     if (!window._addToCartInternal) {
@@ -235,6 +287,22 @@ document.addEventListener("DOMContentLoaded", () => {
     const item = cart.find((p) => p.cartKey === cartKey);
 
     if (!item) return;
+
+    if (amount > 0) {
+      if (!Array.isArray(item.stock)) {
+        alert("No se pudo verificar el stock de este producto.");
+        return;
+      }
+
+      const stockDisponible = obtenerStockTotal(item.stock);
+
+      if (item.qty + amount > stockDisponible) {
+        alert(
+          `Solo hay ${stockDisponible} unidades disponibles. Ya tenés ${item.qty} en el carrito.`
+        );
+        return;
+      }
+    }
 
     item.qty += amount;
 

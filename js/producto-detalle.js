@@ -65,6 +65,8 @@ async function getProductDetail() {
 
     renderComboDetail(data, (selections) => {
       comboSelections = selections;
+
+      console.log("SELECCIONES FINALES DEL COMBO:", selections);
     });
 
     // Las promos llevan el grabado sin cargo
@@ -636,6 +638,82 @@ document.querySelectorAll(".accordion-item button").forEach((btn) => {
 getProductDetail();
 
 /*===========================Agregar al carrito=================================== */
+
+function obtenerStockTotal(stock) {
+  if (!Array.isArray(stock)) return 0;
+
+  return stock.reduce(
+    (total, sucursal) => total + (Number(sucursal.quantity) || 0),
+    0
+  );
+}
+
+function obtenerStockDisponibleCombo(combo, selections) {
+  const products = combo.products || [];
+
+  if (!products.length || !Array.isArray(selections) || !selections.length) {
+    return 0;
+  }
+
+  // Agrupamos los componentes que utilizan la misma variedad.
+  const componentes = new Map();
+
+  for (const selection of selections) {
+    const product = products.find((p) => p.id === selection.productId);
+
+    if (!product) return 0;
+
+    const selectedType =
+      selection.select?.type || selection.default?.type || null;
+
+    const selectedColor =
+      selection.select?.color || selection.default?.color || null;
+
+    let stock = 0;
+    let componentKey = product.id;
+
+    if (Array.isArray(product.varities) && product.varities.length) {
+      const variant = product.varities.find((v) => {
+        const typeMatches =
+          !selectedType ||
+          String(v.type || "").toLowerCase() ===
+            String(selectedType).toLowerCase();
+
+        const colorMatches =
+          !selectedColor ||
+          String(v.color || "").toLowerCase() ===
+            String(selectedColor).toLowerCase();
+
+        return typeMatches && colorMatches;
+      });
+
+      if (!variant) return 0;
+
+      stock = obtenerStockTotal(variant.stock);
+      componentKey = `${product.id}:${variant.id}`;
+    } else {
+      stock = obtenerStockTotal(product.stock);
+    }
+
+    if (stock <= 0) return 0;
+
+    if (!componentes.has(componentKey)) {
+      componentes.set(componentKey, {
+        stock,
+        required: 0,
+      });
+    }
+
+    componentes.get(componentKey).required += 1;
+  }
+
+  const disponibilidades = [...componentes.values()].map((component) =>
+    Math.floor(component.stock / component.required)
+  );
+
+  return Math.min(...disponibilidades);
+}
+
 const addToCartBtn = document.getElementById("addToCartBtn");
 
 if (addToCartBtn) {
@@ -662,7 +740,27 @@ if (addToCartBtn) {
     if (type == "combo") {
       const comboImage = currentProduct.image?.[0]?.replace(/\s/g, "") || "";
 
-      addToCart({
+      // Calculamos cuántos combos completos se pueden preparar.
+      const stockDisponibleCombo = obtenerStockDisponibleCombo(
+        currentProduct,
+        comboSelections
+      );
+
+      if (stockDisponibleCombo <= 0) {
+        mostrarAlertaStock(
+          "No hay stock disponible para preparar este combo con las variedades seleccionadas."
+        );
+        return;
+      }
+
+      if (qty > stockDisponibleCombo) {
+        alert(
+          `Solo podés agregar ${stockDisponibleCombo} combo(s) con el stock disponible.`
+        );
+        return;
+      }
+
+      window.addToCart({
         id: currentProduct.id,
         name: currentProduct.name,
         price: currentProduct.price,
@@ -670,10 +768,21 @@ if (addToCartBtn) {
         cardPrice: currentProduct.cardPrice,
         image: comboImage,
         qty,
+
+        // Enviamos el stock calculado para que el carrito
+        // pueda utilizar su validación actual.
+        stock: [
+          {
+            quantity: stockDisponibleCombo,
+            sucursal: "Stock total del combo",
+          },
+        ],
+
         varity: null,
         engraved: hasEngraving && engraved,
         engravingPrice: hasEngraving && engraved ? engravingPrice : 0,
         promotion: true,
+
         promotionData: {
           id: currentProduct.id,
           name: currentProduct.name,
@@ -691,7 +800,7 @@ if (addToCartBtn) {
         },
       });
     } else {
-      addToCart({
+      window.addToCart({
         id: currentProduct.id,
         name: currentProduct.name,
         price: currentProduct.price,
@@ -699,6 +808,7 @@ if (addToCartBtn) {
         cardPrice: currentProduct.cardPrice,
         image: variantImage,
         qty,
+        stock: selectedVariant ? selectedVariant.stock : currentProduct.stock,
         varity: Object.keys(selectedVarity).length > 0 ? selectedVarity : null,
         engraved: hasEngraving && engraved,
         engravingPrice: hasEngraving && engraved ? engravingPrice : 0,
@@ -821,4 +931,31 @@ if (mainImageZoom && imageModal && modalImage) {
       imageModal.classList.remove("active");
     }
   });
+}
+
+let stockAlertTimeout;
+
+function mostrarAlertaStock(mensaje, titulo = "Sin stock disponible") {
+  const alert = document.getElementById("stockAlert");
+  const alertTitle = document.getElementById("stockAlertTitle");
+  const alertMessage = document.getElementById("stockAlertMessage");
+  const closeButton = alert?.querySelector(".stock-alert-close");
+
+  if (!alert) return;
+
+  alertTitle.textContent = titulo;
+  alertMessage.textContent = mensaje;
+
+  alert.classList.add("show");
+
+  clearTimeout(stockAlertTimeout);
+
+  stockAlertTimeout = setTimeout(() => {
+    alert.classList.remove("show");
+  }, 4000);
+
+  closeButton.onclick = () => {
+    clearTimeout(stockAlertTimeout);
+    alert.classList.remove("show");
+  };
 }

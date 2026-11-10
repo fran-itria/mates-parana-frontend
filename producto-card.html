@@ -444,11 +444,32 @@
       <button class="modal-arrow modal-next" id="modalNext">&#10095;</button>
     </div>
 
+    <!-- Alerta de que no hay stock-->
+    <div id="stockAlert" class="stock-alert" role="alert" aria-live="assertive">
+      <div class="stock-alert-icon">!</div>
+
+      <div class="stock-alert-content">
+        <strong id="stockAlertTitle">Sin stock disponible</strong>
+        <p id="stockAlertMessage">
+          No hay unidades disponibles de este producto.
+        </p>
+      </div>
+
+      <button
+        type="button"
+        class="stock-alert-close"
+        aria-label="Cerrar notificación"
+      >
+        &times;
+      </button>
+    </div>
+
     <script src="./js/producto-detalle.js" type="module"></script>
     <script src="./js/principal.js"></script>
-    <script src="./js/carrito.js"></script>
+    <script src="./js/carrito.js" type="module"></script>
     <script src="./js/cart-backend.js"></script>
     <script src="./js/header.js"></script>
+
     <a
       class="whatsapp-float"
       href="https://wa.me/5493435336664"
