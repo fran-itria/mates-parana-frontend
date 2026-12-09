@@ -88,6 +88,12 @@ let summaryTotalValue = 0;
 
 let appliedCouponAmount = null;
 let appliedCouponId = null;
+
+let installmentsConfig = [];
+let selectedInstallments = 3;
+
+const installmentsSelect = document.getElementById("installments");
+const installmentsInfo = document.getElementById("installmentsInfo");
 /* =========================
    USER DATA
 ========================= */
@@ -172,10 +178,30 @@ if (calcShippingBtn) {
 
 // Precio unitario según el medio de pago, sumando el grabado si corresponde
 // (con tarjeta el grabado también lleva el 15%, igual que en la ficha)
+
 function getItemUnitPrice(item, useCardPrice = false) {
-  const engraving = item.engravingPrice || 0;
-  if (useCardPrice) return item.cardPrice + Math.round(engraving * 1.15);
-  return (item.discountedPrice || item.price) + engraving;
+  const basePrice = Number(item.discountedPrice ?? item.price ?? 0);
+  const engraving = Number(item.engravingPrice || 0);
+
+  if (!useCardPrice) {
+    return basePrice + engraving;
+  }
+
+  const config = installmentsConfig.find(
+    (item) => Number(item.quantity) === selectedInstallments
+  );
+
+  if (!config) {
+    throw new Error("No se pudo obtener el recargo de las cuotas.");
+  }
+
+  const surcharge = Number(config.surcharge);
+
+  const calculateWithSurcharge = (amount) => {
+    return Math.ceil((Math.round(amount * 100) * (100 + surcharge)) / 10000);
+  };
+
+  return calculateWithSurcharge(basePrice) + calculateWithSurcharge(engraving);
 }
 
 /*==========================================================================================*/
@@ -212,20 +238,46 @@ function getSubtotal() {
   return subtotal;
 }
 
+async function loadInstallmentsConfig() {
+  const response = await fetch(`${API_BASE}/configuration/installments`);
+
+  if (!response.ok) {
+    throw new Error("No se pudo obtener la configuración de cuotas.");
+  }
+
+  installmentsConfig = await response.json();
+
+  const defaultConfig = installmentsConfig.find((item) => item.quantity === 3);
+
+  if (!defaultConfig) {
+    throw new Error("La configuración de 3 cuotas no está disponible.");
+  }
+
+  selectedInstallments = 3;
+
+  if (installmentsSelect) {
+    installmentsSelect.value = "3";
+  }
+
+  if (installmentsInfo) {
+    installmentsInfo.textContent = `Recargo del ${defaultConfig.surcharge}% aplicado.`;
+  }
+}
+
 /*==========================================================================================*/
 
 function updateSummary(subtotal) {
+  const finalSubtotal =
+    appliedCouponAmount !== null ? appliedCouponAmount : subtotal;
+
   let shippingCost = selectedShipping ? selectedShipping.price : 0;
 
-  // Envío gratis
+  // Envío gratis según el subtotal original.
   if (subtotal >= 80000 && selectedShipping?.type !== "local") {
     shippingCost = 0;
   }
 
-  // const finalSubtotal =
-  //   appliedCouponAmount !== null ? appliedCouponAmount : subtotal;
-
-  summarySubtotal.textContent = `$${subtotal.toLocaleString("es-AR")}`;
+  summarySubtotal.textContent = `$${finalSubtotal.toLocaleString("es-AR")}`;
 
   if (!selectedShipping) {
     summaryShipping.style.visibility = "hidden";
@@ -233,27 +285,28 @@ function updateSummary(subtotal) {
   } else {
     summaryShipping.style.visibility = "visible";
     summaryShippingText.style.visibility = "visible";
+
     switch (selectedShipping.type) {
       case "Sucursal Urquiza":
-        summaryShipping.textContent = selectedShipping.type;
-        summaryShippingText.textContent = "Retiro en";
-        break;
       case "Casa Central":
         summaryShipping.textContent = selectedShipping.type;
         summaryShippingText.textContent = "Retiro en";
         break;
+
       case "cadete":
         summaryShippingText.textContent = "Envío";
         summaryShipping.textContent = `🛵 $${shippingCost.toLocaleString(
           "es-AR"
         )}`;
         break;
+
       case "agency":
         summaryShippingText.textContent = "Envío";
         summaryShipping.textContent = `🏤 $${shippingCost.toLocaleString(
           "es-AR"
         )}`;
         break;
+
       default:
         summaryShipping.textContent = `🚚 $${shippingCost.toLocaleString(
           "es-AR"
@@ -262,28 +315,31 @@ function updateSummary(subtotal) {
     }
   }
 
-  const total = subtotal + shippingCost;
+  const total = finalSubtotal + shippingCost;
 
   summaryTotalValue = total;
-
   summaryTotal.textContent = `$${summaryTotalValue.toLocaleString("es-AR")}`;
 
-  // Se quita el texto de cuotas anterior para no duplicarlo
   document.getElementById("card-text-element")?.remove();
   document.getElementById("card-text-element-2")?.remove();
 
-  if (paymentMethod == "card") {
+  if (paymentMethod === "card") {
     const containerResume = document.getElementsByClassName("summary-total");
     const cardTextElement = document.createElement("p");
-    cardTextElement.id = "card-text-element";
-    cardTextElement.textContent =
-      "Abonando con tarjeta el pago se realiza en 3 cuotas";
     const strongText = document.createElement("strong");
+
+    const quantity = selectedInstallments;
+    const installmentAmount = Math.ceil(total / quantity);
+
+    cardTextElement.id = "card-text-element";
+    cardTextElement.classList.add("card-text-information");
+    cardTextElement.textContent = `Pago con tarjeta en ${quantity} cuotas`;
+
     strongText.id = "card-text-element-2";
-    strongText.textContent = `3 cuotas de $${(total / 3).toLocaleString(
+    strongText.textContent = `${quantity} cuotas de $${installmentAmount.toLocaleString(
       "es-AR"
     )} c/u`;
-    cardTextElement.classList.add("card-text-information");
+
     containerResume[0].appendChild(cardTextElement);
     containerResume[0].appendChild(strongText);
   }
@@ -297,11 +353,26 @@ applyCouponBtn.addEventListener("click", async () => {
     return;
   }
 
+  const subtotal = getSubtotal();
+
+  // El cupón requiere una compra superior a $80.000.
+  // El envío no forma parte de este importe.
+  if (subtotal <= 80000) {
+    appliedCouponAmount = null;
+    appliedCouponId = null;
+
+    updateSummary(subtotal);
+
+    couponMessage.textContent =
+      "Este cupón es válido únicamente para compras superiores a $80.000.";
+
+    return;
+  }
+
   applyCouponBtn.disabled = true;
   applyCouponBtn.textContent = "Validando...";
 
   try {
-    const subtotal = getSubtotal();
     const response = await fetch(`${API_BASE}/orders/validate-coupon`, {
       method: "PATCH",
       headers: {
@@ -323,14 +394,14 @@ applyCouponBtn.addEventListener("click", async () => {
     appliedCouponAmount = Number(data.ammount);
     appliedCouponId = data.coupon.id;
 
-    updateSummary(appliedCouponAmount);
+    updateSummary(subtotal);
 
     couponMessage.textContent = "¡Cupón aplicado correctamente!";
     couponCode.disabled = true;
-
     applyCouponBtn.textContent = "Aplicado";
   } catch (error) {
     appliedCouponAmount = null;
+    appliedCouponId = null;
 
     updateSummary(subtotal);
 
@@ -1185,7 +1256,7 @@ deliveryBtns.forEach((btn) => {
 ========================= */
 
 paymentBtns.forEach((btn) => {
-  btn.addEventListener("click", () => {
+  btn.addEventListener("click", async () => {
     paymentBtns.forEach((b) => b.classList.remove("active"));
 
     btn.classList.add("active");
@@ -1193,17 +1264,65 @@ paymentBtns.forEach((btn) => {
     paymentMethod = btn.dataset.payment;
 
     if (paymentMethod === "card") {
-      cardFields.classList.remove("hidden");
+      try {
+        // Cargar la configuración antes de calcular los precios.
+        if (!installmentsConfig.length) {
+          await loadInstallmentsConfig();
+        }
+
+        cardFields.classList.remove("hidden");
+      } catch (error) {
+        alert(error.message);
+
+        paymentMethod = "transfer";
+
+        paymentBtns.forEach((b) => {
+          b.classList.toggle("active", b.dataset.payment === "transfer");
+        });
+
+        cardFields.classList.add("hidden");
+        return;
+      }
     } else {
       cardFields.classList.add("hidden");
     }
 
     renderProducts();
 
+    // Recalcular el resumen con el medio de pago seleccionado.
+    updateSummary(getSubtotal());
+
     trackPaymentInfo();
   });
 });
 
+if (installmentsSelect) {
+  installmentsSelect.addEventListener("change", () => {
+    selectedInstallments = Number(installmentsSelect.value);
+
+    const config = installmentsConfig.find(
+      (item) => Number(item.quantity) === selectedInstallments
+    );
+
+    if (config && installmentsInfo) {
+      installmentsInfo.textContent = `Recargo del ${config.surcharge}% aplicado.`;
+    }
+
+    // El cupón debe volver a validarse con el nuevo subtotal.
+    if (appliedCouponId !== null) {
+      appliedCouponAmount = null;
+      appliedCouponId = null;
+
+      couponCode.disabled = false;
+      couponMessage.textContent =
+        "Cambiaste las cuotas. Volvé a aplicar tu cupón.";
+      applyCouponBtn.disabled = false;
+      applyCouponBtn.textContent = "Aplicar cupón";
+    }
+
+    updateSummary(getSubtotal());
+  });
+}
 /* =========================
    COPY
 ========================= */
@@ -1256,18 +1375,14 @@ function createCardToken() {
         if (status !== 200 && status !== 201) {
           const validationErrors = response?.validation_errors;
 
-          if (validationErrors?.length) {
-            validationErrors.forEach((err, index) => {});
-          } else {
-          }
+          const errorMessage = validationErrors?.length
+            ? validationErrors
+                .map((err) => err.error_message || err.message || err.code)
+                .filter(Boolean)
+                .join(", ")
+            : response?.message || "Payway no pudo generar el token";
 
-          reject(
-            response || {
-              status,
-              message: "Payway no pudo generar el token",
-            }
-          );
-
+          reject(new Error(errorMessage));
           return;
         }
 
@@ -1282,7 +1397,9 @@ function createCardToken() {
 
         resolve(response.id);
       });
-    } catch (error) {}
+    } catch (error) {
+      reject(error);
+    }
   });
 }
 
@@ -1348,8 +1465,8 @@ confirmOrderBtn.addEventListener("click", async () => {
     if (shipping) {
       shippingPrice = shipping.price || 0;
 
-      // Envío gratis
-      if (subtotal >= 80000) {
+      // Envío gratis: misma condición que updateSummary()
+      if (subtotal >= 80000 && selectedShipping?.type !== "local") {
         shippingPrice = 0;
       }
     }
@@ -1531,8 +1648,11 @@ confirmOrderBtn.addEventListener("click", async () => {
       alert("Primero calculá y seleccioná un método de envío.");
       return;
     }
+
+    // Actualizamos el resumen con el cupón, las cuotas y el envío actuales.
+    updateSummary(subtotal);
+
     const totalValue = summaryTotalValue;
-    let appliedCouponAmount = null;
 
     // Cantidad total de grabados de la orden: con esto aparece en la
     // sección de grabados del admin
@@ -1554,6 +1674,15 @@ confirmOrderBtn.addEventListener("click", async () => {
       timeDelivered: "Una semana",
       custom: totalCustom || null,
     };
+
+    // Enviar las cuotas únicamente cuando el pago es con tarjeta.
+    if (paymentMethod === "card") {
+      if (!installmentsConfig.length) {
+        throw new Error("No se pudo cargar la configuración de cuotas.");
+      }
+
+      orderBody.installments = selectedInstallments;
+    }
 
     if (promotionId.length) {
       orderBody.promotionId = promotionId;

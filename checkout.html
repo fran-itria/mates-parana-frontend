@@ -173,7 +173,23 @@
           </div>
 
           <!-- TARJETA -->
+          <!-- TARJETA -->
           <div id="cardFields" class="card-fields hidden">
+            <!-- SELECTOR DE CUOTAS -->
+            <div class="input-group installments-group">
+              <label for="installments">Cantidad de cuotas</label>
+
+              <select id="installments">
+                <option value="1">1 cuota</option>
+                <option value="3" selected>3 cuotas</option>
+                <option value="6">6 cuotas</option>
+              </select>
+
+              <small id="installmentsInfo">
+                Seleccioná la cantidad de cuotas para ver el importe.
+              </small>
+            </div>
+
             <form id="cardForm">
               <!-- Número -->
               <!-- Número de tarjeta -->

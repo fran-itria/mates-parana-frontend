@@ -802,3 +802,49 @@ input[name="localBranch"]:checked + .pickup-location-content .pickup-note {
   font-size: 1rem;
   padding: 5px 5px;
 }
+
+/* SELECTOR DE CUOTAS */
+.installments-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 15px;
+}
+
+.installments-group label {
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.installments-group select {
+  width: 100%;
+  padding: 13px 15px;
+  background-color: #1b1b1b;
+  color: #fff;
+  border: 1px solid #2f4132;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  color-scheme: dark;
+}
+
+.installments-group select:hover,
+.installments-group select:focus {
+  border-color: #66bb6a;
+  box-shadow: 0 0 0 2px rgba(76, 175, 80, 0.2);
+}
+
+.installments-group select option {
+  background-color: #000;
+  color: #fff;
+}
+
+#installmentsInfo {
+  color: #777;
+  font-size: 12px;
+  line-height: 1.4;
+}

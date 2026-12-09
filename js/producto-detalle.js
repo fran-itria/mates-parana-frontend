@@ -746,6 +746,17 @@ if (addToCartBtn) {
         comboSelections
       );
 
+      console.log("PRODUCTO COMPLETO:", currentProduct.products[0]);
+      console.log("STOCK DEL PRODUCTO:", currentProduct.products[0].stock);
+      console.log("VARIANTES:", currentProduct.products[0].varities);
+
+      console.log("DIAGNÓSTICO DE PROMOCIÓN:", {
+        nombre: currentProduct.name,
+        productos: currentProduct.products,
+        selecciones: comboSelections,
+        stockCalculado: stockDisponibleCombo,
+      });
+
       if (stockDisponibleCombo <= 0) {
         mostrarAlertaStock(
           "No hay stock disponible para preparar este combo con las variedades seleccionadas."
