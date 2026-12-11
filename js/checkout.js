@@ -1774,9 +1774,22 @@ confirmOrderBtn.addEventListener("click", async () => {
 
       localStorage.removeItem("cart");
 
-      localStorage.setItem("lastOrder", JSON.stringify(createdOrder));
+      // Guardamos la orden junto con las cuotas seleccionadas.
+      localStorage.setItem(
+        "lastOrder",
+        JSON.stringify({
+          ...createdOrder,
+          installments: selectedInstallments,
+        })
+      );
 
-      // Indicamos que venimos de un pago con tarjeta aprobado
+      // Guardamos también las cuotas por separado como respaldo.
+      localStorage.setItem(
+        "lastOrderInstallments",
+        String(selectedInstallments)
+      );
+
+      // Indicamos que venimos de un pago con tarjeta aprobado.
       localStorage.setItem("paymentConfirmed", "true");
 
       window.location.href = "esperando-pago.html";

@@ -170,22 +170,33 @@ function mostrarOrden(order) {
 
   const paymentMethod = document.getElementById("paymentMethod");
 
-  if (paymentMethod) {
-    if (order.paymentMethod === "card") {
-      const p = document.createElement("p");
-      const cuotes = document.createElement("p");
-      p.textContent = "3 cuotas sin interés";
-      p.style.marginTop = "10px";
-      cuotes.textContent = `$${(order.amount / 3).toLocaleString("es-Ar")} c/u`;
-      cuotes.style.marginTop = "10px";
-      paymentMethod.textContent = "Tarjeta";
-      paymentMethod.appendChild(p);
-      paymentMethod.appendChild(cuotes);
-    } else if (order.paymentMethod === "transfer") {
-      paymentMethod.textContent = "Transferencia";
-    } else {
-      paymentMethod.textContent = "-";
-    }
+  if (order.paymentMethod === "card") {
+    const p = document.createElement("p");
+    const cuotes = document.createElement("p");
+
+    // Recuperamos las cuotas elegidas por el cliente.
+    const installments = Number(
+      order.installments ||
+        lastOrder?.installments ||
+        localStorage.getItem("lastOrderInstallments") ||
+        3
+    );
+
+    // Calculamos el importe de cada cuota.
+    const installmentAmount = Math.ceil(order.amount / installments);
+
+    p.textContent = `${installments} ${
+      installments === 1 ? "cuota" : "cuotas"
+    }`;
+
+    p.style.marginTop = "10px";
+
+    cuotes.textContent = `$${installmentAmount.toLocaleString("es-AR")} c/u`;
+    cuotes.style.marginTop = "10px";
+
+    paymentMethod.textContent = "Tarjeta";
+    paymentMethod.appendChild(p);
+    paymentMethod.appendChild(cuotes);
   }
 
   /* =======================================================
